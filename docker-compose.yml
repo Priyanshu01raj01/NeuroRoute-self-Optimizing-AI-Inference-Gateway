@@ -1,0 +1,26 @@
+services:
+  backend:
+    build: ./backend
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      NEUROROUTE_DATABASE_URL: sqlite:////data/neuroroute.db
+      NEUROROUTE_CORS_ORIGINS: http://localhost:8080
+    volumes:
+      - neuroroute-data:/data
+    ports:
+      - "8000:8000"
+    restart: unless-stopped
+
+  frontend:
+    build: ./frontend
+    depends_on:
+      backend:
+        condition: service_healthy
+    ports:
+      - "8080:8080"
+    restart: unless-stopped
+
+volumes:
+  neuroroute-data:
