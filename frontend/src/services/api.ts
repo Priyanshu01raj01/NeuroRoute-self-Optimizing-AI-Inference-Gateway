@@ -1,5 +1,5 @@
 import type {
-  BenchmarkResult, EventsResponse, FailureMode, InferenceResponse, Metrics, ModelInfo, Optimization,
+  BenchmarkResult, ChatMessage, ChatResponse, EventsResponse, FailureMode, InferenceResponse, Metrics, ModelInfo, Optimization,
   RoutingMode, RoutingRecord, SimulationSummary,
 } from "../types";
 
@@ -11,10 +11,10 @@ export class ApiError extends Error {
   }
 }
 
-async function request<T>(path: string, init?: RequestInit): Promise<T> {
+async function request<T>(path: string, init?: RequestInit, prefix = "/api/v1"): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${BASE}/api/v1${path}`, {
+    res = await fetch(`${BASE}${prefix}${path}`, {
       ...init,
       headers: { "Content-Type": "application/json", ...(init?.headers ?? {}) },
     });
@@ -36,6 +36,9 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 const post = <T,>(path: string, body?: unknown) => request<T>(path, { method: "POST", body: body ? JSON.stringify(body) : undefined });
 
 export const api = {
+  /** Playground chatbot: the backend detects the mode and answers through Groq. */
+  chat: (body: { message: string; conversationHistory: ChatMessage[]; routingMode?: RoutingMode; maxLatencyMs?: number; maxCost?: number }) =>
+    request<ChatResponse>("/chat", { method: "POST", body: JSON.stringify(body) }, "/api"),
   inference: (body: { prompt: string; mode: RoutingMode; max_latency_ms?: number; max_cost?: number; allow_exploration?: boolean }) =>
     post<InferenceResponse>("/inference", body),
   models: () => request<{ models: ModelInfo[] }>("/models"),

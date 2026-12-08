@@ -33,6 +33,10 @@ Base URL: `http://localhost:8000/api/v1`. OpenAPI and Swagger UI: `/docs`. Error
 
 If every candidate fails, the response has `success: false` and `selected_model: "none"`, and the attempt trail shows why.
 
+## Chat (Playground chatbot)
+
+- `POST /api/chat` (note: not under `/api/v1`) `{ "message": "Explain React hooks", "conversationHistory": [], "routingMode": "AUTO", "maxLatencyMs": null, "maxCost": null }`. `conversationHistory` items are `{ "role": "user" | "assistant", "content": "...", "mode": "NeuroCode" }`. Detects the intent, picks NeuroFast / NeuroBalanced / NeuroCode / NeuroReason, routes through the gateway and answers with Groq. Returns `mode`, `answer`, `detectedMode`, `intent` (confidence, per-mode scores, signals, `follow_up`), `model` (Groq model ID), `latencyMs` and `routing` (the same `InferenceResponse` as `/inference`). 503 when `GROQ_API_KEY` is not set.
+
 ## Models
 
 - `GET /models` and `GET /models/{id}`: spec, `enabled`, `builtin`, `failure_mode`, `health` (circuit state, health score, availability, error and timeout rate, avg and p95 latency, recent failures), `telemetry` (requests, success rate, latency, quality, cost), and `learned` (reliability, latency ratio, per-task corrections).

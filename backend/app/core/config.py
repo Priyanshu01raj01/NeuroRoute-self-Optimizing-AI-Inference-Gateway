@@ -3,12 +3,13 @@ from __future__ import annotations
 
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import AliasChoices, Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
-    model_config = SettingsConfigDict(env_prefix="NEUROROUTE_", env_file=".env", extra="ignore")
+    # .env is read from the repo root and from backend/ (the backend/ file wins when both exist).
+    model_config = SettingsConfigDict(env_prefix="NEUROROUTE_", env_file=("../.env", ".env"), extra="ignore", populate_by_name=True)
 
     app_name: str = "NeuroRoute"
     environment: str = "development"
@@ -56,6 +57,24 @@ class Settings(BaseSettings):
     anthropic_model: str = "claude-haiku-5-5"
     ollama_base_url: str | None = None
     ollama_model: str = "llama3.1"
+
+    # Groq chatbot (Playground /api/chat). The key is read from GROQ_API_KEY and never sent to the frontend.
+    groq_api_key: str | None = Field(default=None, repr=False,
+                                     validation_alias=AliasChoices("GROQ_API_KEY", "NEUROROUTE_GROQ_API_KEY"))
+    groq_base_url: str | None = None  # leave empty for the official endpoint
+    groq_timeout_s: float = 60.0
+    # Groq model behind each application mode. These are Groq model IDs; NeuroFast etc. are NeuroRoute modes.
+    groq_model_fast: str = "openai/gpt-oss-20b"
+    groq_model_balanced: str = "openai/gpt-oss-120b"
+    groq_model_code: str = "openai/gpt-oss-120b"
+    groq_model_reason: str = "openai/gpt-oss-120b"
+    # Reasoning effort per mode (low | medium | high). Only sent to models that support it (gpt-oss family).
+    groq_effort_fast: str = "low"
+    groq_effort_balanced: str = "medium"
+    groq_effort_code: str = "medium"
+    groq_effort_reason: str = "high"
+    groq_max_tokens: int = 4096
+    chat_history_messages: int = 20  # most recent conversation turns sent to Groq as context
 
     @property
     def cors_origin_list(self) -> list[str]:

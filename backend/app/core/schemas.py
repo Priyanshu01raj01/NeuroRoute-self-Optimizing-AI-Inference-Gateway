@@ -170,3 +170,51 @@ class BenchmarkRequest(BaseModel):
     seed: int | None = None
     static_model: str = "NeuroBalanced"
     workload_mix: dict[str, float] | None = None
+
+
+# --- Playground chatbot (/api/chat) -------------------------------------------------------------
+# Application-level modes. Each one is a built-in NeuroRoute model ID, so the existing Playground
+# (selected model, analysis, candidate scores) reflects the mode. They are NOT Groq model names.
+CHAT_MODES = ["NeuroFast", "NeuroBalanced", "NeuroCode", "NeuroReason"]
+
+
+class ChatTurn(BaseModel):
+    role: str = Field(..., pattern="^(user|assistant)$")
+    content: str = Field(..., min_length=1, max_length=40_000)
+    mode: str | None = Field(default=None, max_length=64)  # mode that answered an assistant turn
+
+
+class ChatRequest(BaseModel):
+    message: str = Field(..., min_length=1)
+    conversationHistory: list[ChatTurn] = Field(default_factory=list, max_length=200)
+    # Optional: the Playground's existing routing controls still apply to candidate scoring.
+    routingMode: RoutingMode = RoutingMode.AUTO
+    maxLatencyMs: float | None = Field(default=None, gt=0, le=120_000)
+    maxCost: float | None = Field(default=None, gt=0, le=1_000)
+
+    @field_validator("message")
+    @classmethod
+    def _strip(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("message must not be blank")
+        return v
+
+
+class IntentDecision(BaseModel):
+    mode: str
+    intent: str  # human-readable intent label, e.g. "programming"
+    confidence: float
+    scores: dict[str, float]
+    signals: list[str]
+    follow_up: bool = False  # inherited the previous turn's mode
+
+
+class ChatResponse(BaseModel):
+    mode: str  # mode that served the answer (differs from detectedMode only on fallback)
+    answer: str
+    detectedMode: str
+    intent: IntentDecision
+    model: str  # Groq model ID used for this mode
+    latencyMs: float
+    routing: InferenceResponse

@@ -149,6 +149,20 @@ curl -s -X POST localhost:8000/api/v1/inference -H 'content-type: application/js
   -d '{"prompt":"Explain TCP congestion control","mode":"AUTO","max_latency_ms":1000,"max_cost":2.0}'
 ```
 
+## Playground chatbot (Groq)
+
+Type a question in the Playground prompt and press Enter (Shift+Enter adds a new line). The backend:
+
+1. detects the prompt's intent (`backend/app/chat/intent.py`) and picks a mode: **NeuroFast** (simple questions), **NeuroBalanced** (detailed explanations, concepts, comparisons), **NeuroCode** (programming, debugging, code optimization) or **NeuroReason** (math, logic, multi-step problems). Short follow-ups such as "why?" keep the previous mode;
+2. routes the request through the normal gateway with that mode as the preferred model, so health checks, fallback, telemetry and the Playground's analysis and candidate cards all still apply;
+3. sends the conversation (last 20 turns) to Groq with the model configured for the mode, and returns `{ "mode", "answer", ... }`.
+
+The modes are NeuroRoute modes, not Groq model names. Each one maps to a configurable Groq model (`NEUROROUTE_GROQ_MODEL_FAST`, `_BALANCED`, `_CODE`, `_REASON`).
+
+**Add your key**: copy `.env.example` to `backend/.env` (or `.env` in the repo root for Docker), set `GROQ_API_KEY=gsk_...`, then restart the backend. Without a key the Playground shows a clear "Groq API key is not configured" error and everything else keeps working.
+
+`POST /api/chat` `{ "message": "Explain React hooks", "conversationHistory": [{ "role": "user" | "assistant", "content": "...", "mode": "NeuroCode" }] }` returns `{ "mode": "NeuroCode", "answer": "...", "detectedMode", "intent", "model", "latencyMs", "routing" }`. Errors: 422 invalid request, 503 missing key or no mode available, 429 Groq rate limit, 502/504 Groq failures.
+
 ## Dashboard
 
 A dark, responsive React dashboard (`http://localhost:5173` in dev, `:8080` in Docker):

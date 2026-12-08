@@ -1,10 +1,11 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { AnalysisGrid, AttemptTrail, CandidateTable, Reasons } from "../components/Explanation";
+import { Markdown } from "../components/Markdown";
 import { Button, Card, ErrorBox, ModelChip, Segmented, StatTile, StatusPill, Tag } from "../components/ui";
 import { usePolling } from "../hooks/usePolling";
 import { fmtMs, fmtNum, fmtUsd } from "../lib/format";
 import { api } from "../services/api";
-import type { InferenceResponse, ModelInfo, RoutingMode } from "../types";
+import type { ChatMessage, InferenceResponse, ModelInfo, RoutingMode } from "../types";
 
 const PRESETS = [
   { label: "Simple query", prompt: "What is HTTP?" },
@@ -14,6 +15,20 @@ const PRESETS = [
   { label: "Creative", prompt: "Write a short poem about a lighthouse at midnight." },
 ];
 const MODES: RoutingMode[] = ["AUTO", "BALANCED", "LOW_LATENCY", "LOW_COST", "HIGH_QUALITY"];
+// Conversation context sent with each question (kept under the API's 64 KB body limit).
+const HISTORY_MESSAGES = 20;
+const HISTORY_CHARS = 40_000;
+
+export function recentHistory(messages: ChatMessage[]): ChatMessage[] {
+  const out: ChatMessage[] = [];
+  let used = 0;
+  for (const m of messages.slice(-HISTORY_MESSAGES).reverse()) {
+    if (used + m.content.length > HISTORY_CHARS) break;
+    out.unshift(m);
+    used += m.content.length;
+  }
+  return out;
+}
 
 export function modelState(m: ModelInfo): "healthy" | "degraded" | "half_open" | "open" | "disabled" {
   if (!m.enabled) return "disabled";
@@ -32,20 +47,34 @@ export default function Playground() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [res, setRes] = useState<InferenceResponse | null>(null);
+  const [messages, setMessages] = useState<ChatMessage[]>([]);
+  const [pending, setPending] = useState<string | null>(null);
+  const convoRef = useRef<HTMLDivElement>(null);
   const models = usePolling(() => api.models(), 4000);
 
+  useEffect(() => {
+    convoRef.current?.scrollTo({ top: convoRef.current.scrollHeight });
+  }, [messages, pending]);
+
+  // Chatbot: the backend detects the prompt's intent, picks NeuroFast / NeuroBalanced / NeuroCode /
+  // NeuroReason, routes it through the gateway and answers with Groq.
   const send = async () => {
-    setBusy(true); setError(null);
+    const message = prompt.trim();
+    if (!message || busy) return;
+    setBusy(true); setError(null); setPending(message); setPrompt("");
     try {
-      setRes(await api.inference({
-        prompt, mode, allow_exploration: explore,
-        max_latency_ms: maxLatency ? Number(maxLatency) : undefined,
-        max_cost: maxCost ? Number(maxCost) : undefined,
-      }));
+      const r = await api.chat({
+        message, conversationHistory: recentHistory(messages), routingMode: mode,
+        maxLatencyMs: maxLatency ? Number(maxLatency) : undefined,
+        maxCost: maxCost ? Number(maxCost) : undefined,
+      });
+      setMessages((m) => [...m, { role: "user", content: message }, { role: "assistant", content: r.answer, mode: r.mode }]);
+      setRes(r.routing);
       void models.refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
-    } finally { setBusy(false); }
+      setPrompt((p) => p || message); // keep the question so it can be re-sent
+    } finally { setBusy(false); setPending(null); }
   };
 
   const toggleOutage = async (m: ModelInfo) => {
@@ -74,7 +103,7 @@ export default function Playground() {
           </div>
           <label className="sr-only" htmlFor="prompt">Prompt</label>
           <textarea id="prompt" value={prompt} onChange={(e) => setPrompt(e.target.value)} rows={4} maxLength={20000}
-            onKeyDown={(e) => { if (e.key === "Enter" && (e.metaKey || e.ctrlKey)) void send(); }}
+            onKeyDown={(e) => { if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) { e.preventDefault(); void send(); } }}
             className="w-full resize-y rounded-lg border border-white/15 bg-black/30 p-3 text-sm text-ink outline-none focus:border-accent" />
           <div className="mt-3 flex flex-wrap items-end gap-3">
             <div>
@@ -131,7 +160,23 @@ export default function Playground() {
               <Card title="Request analysis"><AnalysisGrid exp={exp} /></Card>
               <Card title="Why this model"><Reasons exp={exp} /><div className="mt-3"><AttemptTrail exp={exp} /></div></Card>
               <Card title="Response" action={<Tag>{res.request_id}</Tag>}>
-                <pre className="max-h-72 overflow-auto whitespace-pre-wrap rounded-lg bg-black/30 p-3 font-mono text-xs text-ink">{res.response}</pre>
+                <div ref={convoRef} className="max-h-72 overflow-auto rounded-lg bg-black/30 p-3 font-mono text-xs text-ink" aria-live="polite">
+                  {messages.map((m, i) => (
+                    <div key={i} className={i ? "mt-3 border-t border-white/10 pt-3" : ""}>
+                      <div className="mb-1 text-ink-2">{m.role === "user" ? "You" : <ModelChip id={m.mode ?? res.selected_model} />}</div>
+                      {m.role === "user" ? <div className="whitespace-pre-wrap">{m.content}</div> : <Markdown text={m.content} />}
+                    </div>
+                  ))}
+                  {pending && (
+                    <div className={messages.length ? "mt-3 border-t border-white/10 pt-3" : ""}>
+                      <div className="mb-1 text-ink-2">You</div>
+                      <div className="whitespace-pre-wrap">{pending}</div>
+                      <div className="mt-3 flex items-center gap-2 text-ink-2" role="status">
+                        <span className="h-3.5 w-3.5 animate-spin rounded-full border-2 border-white/20 border-t-accent" />Detecting intent and generating answer…
+                      </div>
+                    </div>
+                  )}
+                </div>
               </Card>
             </div>
             <Card title="Candidate scores" subtitle="Weighted factors − budget penalties + exploration bonus. Weights come from the routing mode.">

@@ -250,3 +250,32 @@ export interface EventsResponse {
   events: { request_id: string; created_at: number; source: string; task_type: string; initial_model: string; selected_model: string; fallback_used: boolean; success: boolean; error: string | null; prompt: string }[];
   degraded_models: (HealthSnapshot & { model_id: string })[];
 }
+
+// --- Playground chatbot (/api/chat) ---
+/** Application-level modes (also the built-in NeuroRoute model IDs). Not Groq model names. */
+export type ChatMode = "NeuroFast" | "NeuroBalanced" | "NeuroCode" | "NeuroReason";
+
+export interface ChatMessage {
+  role: "user" | "assistant";
+  content: string;
+  mode?: string;
+}
+
+export interface IntentDecision {
+  mode: ChatMode;
+  intent: string;
+  confidence: number;
+  scores: Record<string, number>;
+  signals: string[];
+  follow_up: boolean;
+}
+
+export interface ChatResponse {
+  mode: string;
+  answer: string;
+  detectedMode: ChatMode;
+  intent: IntentDecision;
+  model: string;
+  latencyMs: number;
+  routing: InferenceResponse;
+}

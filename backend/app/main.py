@@ -11,6 +11,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from app.api.chat import router as chat_router
 from app.api.routes import router
 from app.core.config import Settings, get_settings
 from app.core.container import AppState
@@ -53,10 +54,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         return JSONResponse({"error": "internal_error", "detail": "Unexpected server error.", "ref": ref}, status_code=500)
 
     app.include_router(router)
+    app.include_router(chat_router)
 
     @app.get("/")
     async def root():
-        return {"name": "NeuroRoute", "docs": "/docs", "api": "/api/v1"}
+        return {"name": "NeuroRoute", "docs": "/docs", "api": "/api/v1", "chat": "/api/chat"}
 
     return app
 

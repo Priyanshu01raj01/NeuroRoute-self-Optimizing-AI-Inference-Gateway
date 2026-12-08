@@ -4,6 +4,8 @@ from __future__ import annotations
 import logging
 from typing import Any
 
+from app.chat.groq_client import GroqChatClient
+from app.chat.intent import IntentDetector
 from app.core.config import Settings
 from app.core.schemas import FailureMode, ModelSpecIn
 from app.models.registry import ModelRegistry, build_adapter, default_payloads, optional_provider_payloads
@@ -23,6 +25,8 @@ class AppState:
         self.optimizer = AdaptiveOptimizer(settings)
         self.health = HealthTracker(settings)
         self.engine = RoutingEngine(self.registry, self.optimizer, self.health, settings)
+        self.intent = IntentDetector()
+        self.groq = GroqChatClient(settings)
         self._payloads: dict[str, dict[str, Any]] = {}
         self._load()
 
